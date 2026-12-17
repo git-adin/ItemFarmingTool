@@ -19,6 +19,13 @@ C_Bank = {
 SlashCmdList = {}
 local methods = {}
 function methods:SetScript(key, value) self.scripts[key] = value end
+function methods:HookScript(key, callback)
+    local existing = self.scripts[key]
+    self.scripts[key] = function(...)
+        if existing then existing(...) end
+        callback(...)
+    end
+end
 function methods:GetScript(key) return self.scripts[key] end
 function methods:RegisterEvent(key) self.events[key] = true end
 function methods:UnregisterEvent(key) self.events[key] = nil end
@@ -44,6 +51,7 @@ function methods:Hide()
 end
 function methods:SetShown(value) if value then self:Show() else self:Hide() end end
 function methods:IsShown() return self.shown and (not self.parent or self.parent:IsShown()) end
+function methods:IsVisible() return self:IsShown() end
 function methods:SetFocus() if focus then focus.focus = false end; focus = self; self.focus = true end
 function methods:ClearFocus() self.focus = false; if focus == self then focus = nil end end
 function methods:HasFocus() return self.focus == true end
@@ -151,6 +159,8 @@ end
 function print(message) messages[#messages+1] = tostring(message) end
 function hooksecurefunc(name, callback) hooks[name] = callback end
 function HandleModifiedItemClick() end
+function SetItemRef() end
+function IsModifiedClick() return shifted end
 function IsShiftKeyDown() return shifted end
 function GetCursorInfo() return unpack(cursor or {}) end
 function ClearCursor() cursor = nil end

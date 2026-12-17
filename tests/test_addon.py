@@ -249,6 +249,90 @@ class AddonTests(unittest.TestCase):
             row.remove.scripts.OnClick(row.remove); assert(#ns.db.items==0)
         ''')
 
+    def test_recipe_chat_link_imports_required_reagents_and_preserves_goals(self):
+        self.check('''
+            ItemRefTooltip=CreateFrame('GameTooltip',nil,UIParent)
+            C_TradeSkillUI={GetRecipeSchematic=function(id, recraft)
+                assert(id==2659 and not recraft)
+                return {reagentSlotSchematics={
+                    {required=true,quantityRequired=2,reagents={{itemID=2840}}},
+                    {required=true,quantityRequired=1,reagents={{itemID=2840}}},
+                    {required=true,quantityRequired=1,reagents={{itemID=3576}}},
+                    {required=false,quantityRequired=9,reagents={{itemID=999}}},
+                }}
+            end}
+            ns.AddItem('2840',10); ns.Command('hide'); ns.db.collapsed=true
+            hooks.SetItemRef('enchant:2659')
+            local track
+            for _,f in ipairs(frames) do if f.parent==ItemRefTooltip and f.text=='Track reagents' then track=f end end
+            assert(track and track:IsShown() and not ns.Find(3576))
+            track.scripts.OnClick(track)
+            assert(ns.Find(2840).goal==10 and ns.Find(3576).goal==1 and not ns.Find(999))
+            assert(ns.frame:IsShown() and not ns.db.collapsed)
+            hooks.SetItemRef('item:2840')
+            assert(not track:IsShown() and not track.recipeID)
+            hooks.SetItemRef('enchant:2659')
+            ItemRefTooltip:Hide(); ItemRefTooltip:Show()
+            assert(not track:IsShown() and not track.recipeID)
+        ''')
+
+    def test_profession_selection_imports_current_recipe_and_sums_reagents(self):
+        self.check('''
+            ProfessionsFrame=CreateFrame('Frame',nil,UIParent)
+            local page=CreateFrame('Frame',nil,ProfessionsFrame)
+            ProfessionsFrame.CraftingPage=page
+            page.SchematicForm={GetRecipeInfo=function() return {recipeID=selectedRecipe} end,
+                GetCurrentRecipeLevel=function() return 2 end}
+            C_TradeSkillUI={GetRecipeSchematic=function(id, recraft, level)
+                assert(id==2659 and level==2)
+                return {reagentSlotSchematics={
+                    {required=true,quantityRequired=2,reagents={{itemID=2840}}},
+                    {required=true,quantityRequired=3,reagents={{itemID=2840}}},
+                }}
+            end}
+            Fire('TRADE_SKILL_SHOW')
+            local track
+            for _,f in ipairs(frames) do if f.parent==page and f.text=='Track reagents' then track=f end end
+            assert(track)
+            selectedRecipe=2659; track.scripts.OnClick(track)
+            assert(ns.Find(2840).goal==5)
+            C_TradeSkillUI.GetRecipeSchematic=function()
+                return {reagentSlotSchematics={
+                    {required=true,quantityRequired=4,reagents={{itemID=3576}}},
+                    {required=true,quantityRequired=1,reagents={{itemID=2840},{itemID=2770}}},
+                }}
+            end
+            track.scripts.OnClick(track)
+            assert(not ns.Find(3576) and messages[#messages]:find('single item reagent'))
+        ''')
+
+    def test_shift_click_tracker_prefers_chat_then_auction_search(self):
+        self.check('''
+            itemData[2840]={name='Copper Bar',icon=123}
+            ns.AddItem('2840',10)
+            local row
+            for _,f in ipairs(frames) do if f.id==2840 and f.bar then row=f end end
+            AuctionHouseFrame=CreateFrame('Frame',nil,UIParent)
+            local search=CreateFrame('Frame',nil,AuctionHouseFrame)
+            AuctionHouseFrame.SearchBar=search
+            search.SetSearchText=search.SetText
+            ChatFrameUtil={
+                InsertLink=function(link) if chatActive then chatLink=link; return true end end,
+                OpenChat=function(link) chatLink=link end,
+            }
+            shifted=true; chatActive=true
+            row.scripts.OnClick(row)
+            assert(chatLink:find('item:2840') and search:GetText()=='' and not ns.editor:IsShown())
+            chatActive=false; chatLink=nil
+            row.scripts.OnClick(row)
+            assert(search:GetText()=='Copper Bar' and not chatLink and not ns.editor:IsShown())
+            AuctionHouseFrame:Hide()
+            row.scripts.OnClick(row)
+            assert(chatLink:find('item:2840'))
+            shifted=false; row.scripts.OnClick(row)
+            assert(ns.editor:IsShown())
+        ''')
+
     def test_drag_item_and_shift_click(self):
         self.check('''
             cursor={'item',2589}; ns.frame.scripts.OnReceiveDrag(ns.frame)

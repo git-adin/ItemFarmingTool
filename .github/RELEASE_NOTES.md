@@ -1,9 +1,9 @@
-## ItemFarmingTool 0.2.5
+## ItemFarmingTool 0.2.6
 
-- ProfessionGuide can export a route's material goals through the new ItemFarmingTool API.
-- Exports add new goals, preserve unrelated items and higher quantities, and leave the tracker as it was if the full batch exceeds capacity.
-- The tracker keeps its opaque background and layers above ordinary add-on windows.
+- Add **Track reagents** to recipe chat tooltips and the profession crafting page.
+- Import the required items for one craft and preserve existing higher goals.
+- Shift-click a tracked item to link it in chat or fill the Auction House Browse search field.
 
-Install ItemFarmingTool 0.2.5 before updating ProfessionGuide if you use farming-goal export. Replace the add-on folder and reload WoW. Existing goals, bank counts, and window settings carry over.
+Open a recipe link in chat. If it opens a profession window, select the recipe there before clicking **Track reagents**.
 
-The paired export was verified in Forever. Repeating the same export created no duplicates.
+Offline tests cover recipe imports and chat and Auction House routing. The Forever client smoke test is pending.

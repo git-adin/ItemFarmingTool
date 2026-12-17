@@ -1,4 +1,4 @@
-# ItemFarmingTool 0.2.5
+# ItemFarmingTool 0.2.6
 
 A compact, dependency-free item farming tracker for WoW Forever (Interface 16001).
 
@@ -7,6 +7,15 @@ it from a bag, and set a goal. Each row shows combined bags + bank, a storage br
 Click a row to edit its goal or **x** to remove it. **Clear all** removes every
 tracked goal while preserving bank counts and settings. Focus the item field and
 Shift-click an item link to select it. Duplicate items update the existing goal.
+
+Open a recipe link in chat and click **Track reagents** on its tooltip. If the
+link opens a profession window, select the recipe there and click **Track reagents**.
+This adds the required items for one craft and preserves any higher goals.
+Recipes that require choosing among alternative reagents need manual goals.
+
+Shift-click a tracked item to insert its link in active chat. With Auction House
+Browse open and chat closed, Shift-click fills the search field with the item name.
+Otherwise it opens a chat draft with the item link.
 
 Drag the title/background to move; **Lock** prevents movement. **- / +** collapses
 or expands the box. The header **x** hides it; `/ift` shows it again. Scroll for

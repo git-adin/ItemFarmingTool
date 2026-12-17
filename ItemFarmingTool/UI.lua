@@ -62,6 +62,144 @@ local function receiveItem()
     ClearCursor()
 end
 
+local function linkTrackedItem(id)
+    local name, link = ns.ItemInfo(id)
+    local insertLink = ChatFrameUtil and ChatFrameUtil.InsertLink or ChatEdit_InsertLink
+    local openChat = ChatFrameUtil and ChatFrameUtil.OpenChat or ChatFrame_OpenChat
+    if link and insertLink and insertLink(link) then return end
+
+    local auction = AuctionHouseFrame
+    local search = auction and auction:IsVisible() and auction.SearchBar
+    if search and search:IsVisible() and search.SetSearchText then
+        if name then
+            search:SetSearchText(name)
+            return
+        end
+    elseif AuctionFrame and AuctionFrame:IsVisible() and BrowseName and BrowseName:IsVisible() then
+        if name then
+            BrowseName:SetText(name)
+            return
+        end
+    elseif link and openChat then
+        openChat(link)
+        return
+    end
+
+    if not link or not name then
+        if C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
+        ns.Print("Item details are loading. Shift-click again in a moment.")
+    else
+        ns.Print("Open chat or Auction House search to use this item.")
+    end
+end
+
+local function trackRecipe(recipeID, level)
+    if not recipeID then
+        ns.Print("Select a recipe first.")
+        return
+    end
+    local getSchematic = C_TradeSkillUI and C_TradeSkillUI.GetRecipeSchematic
+    local ok, schematic
+    if getSchematic then ok, schematic = pcall(getSchematic, recipeID, false, level) end
+    if not ok or type(schematic) ~= "table" or type(schematic.reagentSlotSchematics) ~= "table" then
+        ns.Print("Recipe details are unavailable. Try opening the recipe again.")
+        return
+    end
+
+    local basic = Enum and Enum.CraftingReagentType and Enum.CraftingReagentType.Basic or 1
+    local totals, order = {}, {}
+    for _, slot in ipairs(schematic.reagentSlotSchematics) do
+        if slot.required or (slot.required == nil and slot.reagentType == basic) then
+            local choices = slot.reagents
+            local reagent = choices and #choices == 1 and choices[1]
+            local id = reagent and ns.Integer(reagent.itemID, 2147483647)
+            if not id then
+                ns.Print("This recipe has a required slot without a single item reagent.")
+                return
+            end
+            local quantity = slot.quantityRequired
+            for _, variable in ipairs(slot.variableQuantities or {}) do
+                if variable.reagent and variable.reagent.itemID == id then quantity = variable.quantity end
+            end
+            quantity = ns.Integer(quantity, ns.MAX_GOAL)
+            if not quantity then
+                ns.Print("A required reagent quantity is unavailable.")
+                return
+            end
+            if not totals[id] then order[#order + 1] = id end
+            totals[id] = (totals[id] or 0) + quantity
+        end
+    end
+
+    local goals = {}
+    for _, id in ipairs(order) do goals[#goals + 1] = {id=id, quantity=totals[id]} end
+    if #goals == 0 then
+        ns.Print("No required item reagents found for this recipe.")
+        return
+    end
+    local imported, errorMessage = ItemFarmingToolAPI.ApplyMinimumGoals(goals, true)
+    if not imported then
+        ns.Print(errorMessage)
+        return
+    end
+    if ns.db.collapsed then
+        ns.db.collapsed = false
+        ns.Render()
+    end
+    ns.Print("Reagent goals are ready for one craft.")
+end
+
+local function installRecipeButtons()
+    local professionButton, linkButton
+    local function attachProfessionButton()
+        local profession = ProfessionsFrame
+        local page = profession and profession.CraftingPage
+        local form = page and page.SchematicForm
+        if professionButton or not form then return end
+        professionButton = button(page, "Track reagents", 122, function()
+            local transaction = form.GetTransaction and form:GetTransaction()
+            if transaction and transaction.IsRecraft and transaction:IsRecraft() then
+                ns.Print("Select the original recipe to track its reagents.")
+                return
+            end
+            local recipe = form.GetRecipeInfo and form:GetRecipeInfo()
+            local level = form.GetCurrentRecipeLevel and form:GetCurrentRecipeLevel()
+            trackRecipe(recipe and recipe.recipeID, level)
+        end)
+        if profession.CloseButton then
+            professionButton:SetPoint("RIGHT", profession.CloseButton, "LEFT", -8, 0)
+        else
+            professionButton:SetPoint("TOPRIGHT", page, "TOPRIGHT", -8, -5)
+        end
+    end
+
+    local watcher = CreateFrame("Frame")
+    watcher:RegisterEvent("ADDON_LOADED")
+    watcher:RegisterEvent("TRADE_SKILL_SHOW")
+    watcher:SetScript("OnEvent", attachProfessionButton)
+    attachProfessionButton()
+
+    if not hooksecurefunc or type(SetItemRef) ~= "function" then return end
+    hooksecurefunc("SetItemRef", function(link)
+        if IsModifiedClick and IsModifiedClick() then return end
+        if linkButton then linkButton:Hide(); linkButton.recipeID = nil end
+        if (issecretvalue and issecretvalue(link)) or type(link) ~= "string" then return end
+        local recipeID = ns.Integer(link:match("^enchant:(%d+)$") or link:match("^enchant:(%d+):"), 2147483647)
+        local tooltip = ItemRefTooltip
+        if not recipeID or not tooltip or not tooltip:IsShown() then return end
+        if not linkButton then
+            linkButton = button(tooltip, "Track reagents", 122, function(self) trackRecipe(self.recipeID) end)
+            linkButton:SetPoint("TOPRIGHT", tooltip, "BOTTOMRIGHT", 0, -3)
+            tooltip:HookScript("OnHide", function()
+                linkButton.recipeID = nil
+                linkButton:Hide()
+            end)
+        end
+        linkButton.recipeID = recipeID
+        linkButton:Show()
+    end)
+end
+
 local function stopSpark(row)
     if row.sparkAnimation then row.sparkAnimation:Stop(); row.spark:Hide() end
 end
@@ -126,11 +264,14 @@ local function makeRow(index)
     row.storage:SetTextColor(0.55, 0.62, 0.67)
     row.remove = button(row, "x", 20, function() ns.RemoveItem(row.id) end)
     row.remove:SetPoint("TOPRIGHT", 1, 0)
-    row:SetScript("OnClick", function() openEditor(row.id) end)
+    row:SetScript("OnClick", function()
+        if IsShiftKeyDown() then linkTrackedItem(row.id) else openEditor(row.id) end
+    end)
     row:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetHyperlink("item:" .. self.id)
         GameTooltip:AddLine("Click to edit goal. x removes this item.", 0.4, 0.85, 0.7)
+        GameTooltip:AddLine("Shift-click to link in chat or fill Auction House search.", 0.4, 0.85, 0.7)
         GameTooltip:Show()
     end)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -336,4 +477,5 @@ function ns.CreateUI()
     end
     ns.editor, ns.itemInput, ns.goalInput = editor, itemInput, goalInput
     ns.ApplyPosition()
+    installRecipeButtons()
 end
